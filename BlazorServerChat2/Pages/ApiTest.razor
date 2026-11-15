@@ -12,12 +12,12 @@
 
 <PageTitle>API テスト</PageTitle>
 
-<h3>🧪 Web API テストページ</h3>
+<h1>🧪 Web API テストページ</h1>
 <p>このページはInteractive Autoモードで動作しています（初回はサーバー、以降はWASM）</p>
 
 <div style="margin-bottom: 20px;">
-    <h4>📊 ルームステータス</h4>
-    <button class="btn btn-primary" @onclick="LoadRoomStatus" aria-label="ルームステータスを取得">ルームステータス取得</button>
+    <h2>📊 ルームステータス</h2>
+    <button class="btn btn-primary" @onclick="LoadRoomStatus">ルームステータス取得</button>
     @if (roomStatus != null)
     {
         <div style="background-color: #f0f0f0; padding: 10px; margin-top: 10px; border-radius: 5px;">
@@ -28,11 +28,12 @@
 </div>
 
 <div style="margin-bottom: 20px;">
-    <h4>💬 チャット履歴</h4>
-    <button class="btn btn-primary" @onclick="LoadChats" aria-label="チャット履歴を取得">チャット履歴取得</button>
+    <h2>💬 チャット履歴</h2>
+    <button class="btn btn-primary" @onclick="LoadChats">チャット履歴取得</button>
     @if (chats != null && chats.Any())
     {
         <table style="width: 100%; border-collapse: collapse; margin-top: 10px;" aria-label="チャット履歴のテーブル">
+            <caption class="visually-hidden">直近10件のチャット履歴</caption>
             <thead>
                 <tr style="background-color: #333; color: white;">
                     <th scope="col" style="padding: 8px; text-align: left;">時刻</th>
@@ -55,8 +56,8 @@
 </div>
 
 <div style="margin-bottom: 20px;">
-    <h4>💰 お財布情報</h4>
-    <button class="btn btn-primary" @onclick="LoadOsaifu" aria-label="お財布情報を取得">お財布取得</button>
+    <h2>💰 お財布情報</h2>
+    <button class="btn btn-primary" @onclick="LoadOsaifu">お財布取得</button>
     @if (osaifu != null)
     {
         <div style="background-color: #e8f5e9; padding: 10px; margin-top: 10px; border-radius: 5px;">
@@ -67,8 +68,8 @@
 </div>
 
 <div style="margin-bottom: 20px;">
-    <h4>🎨 アイコン一覧</h4>
-    <button class="btn btn-primary" @onclick="LoadIcons" aria-label="アイコン一覧を取得">アイコン取得</button>
+    <h2>🎨 アイコン一覧</h2>
+    <button class="btn btn-primary" @onclick="LoadIcons">アイコン取得</button>
     @if (icons != null && icons.Any())
     {
         <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
@@ -87,7 +88,7 @@
 </div>
 
 <div style="margin-top: 20px; padding: 10px; background-color: #e3f2fd; border-radius: 5px;">
-    <h4>🔧 デバッグ情報</h4>
+    <h2>🔧 デバッグ情報</h2>
     <p><strong>実行環境:</strong> @_debugEnvironment</p>
     <p><strong>BaseUri:</strong> @NavigationManager.BaseUri</p>
     <p><strong>最後のリクエストURL:</strong> @_debugLastUrl</p>

@@ -2,14 +2,16 @@
 @{
     var hasExternalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync()).Any();
 }
+<nav aria-label="アカウント設定メニュー">
 <ul class="nav nav-pills flex-column">
-    <li class="nav-item"><a class="nav-link @ManageNavPages.IndexNavClass(ViewContext)" id="profile" asp-page="./Index">Profile</a></li>
-    <li class="nav-item"><a class="nav-link @ManageNavPages.EmailNavClass(ViewContext)" id="email" asp-page="./Email">Email</a></li>
-    <li class="nav-item"><a class="nav-link @ManageNavPages.ChangePasswordNavClass(ViewContext)" id="change-password" asp-page="./ChangePassword">Password</a></li>
-    <li class="nav-item"><a class="nav-link @ManageNavPages.PasskeysNavClass(ViewContext)" id="passkeys" asp-page="./Passkeys">🔑 Passkeys</a></li>
+    <li class="nav-item"><a class="nav-link @ManageNavPages.IndexNavClass(ViewContext)" id="profile" asp-page="./Index" aria-current="@(ManageNavPages.IndexNavClass(ViewContext) != null ? "page" : null)">プロフィール</a></li>
+    <li class="nav-item"><a class="nav-link @ManageNavPages.EmailNavClass(ViewContext)" id="email" asp-page="./Email" aria-current="@(ManageNavPages.EmailNavClass(ViewContext) != null ? "page" : null)">メールアドレス</a></li>
+    <li class="nav-item"><a class="nav-link @ManageNavPages.ChangePasswordNavClass(ViewContext)" id="change-password" asp-page="./ChangePassword" aria-current="@(ManageNavPages.ChangePasswordNavClass(ViewContext) != null ? "page" : null)">パスワード</a></li>
+    <li class="nav-item"><a class="nav-link @ManageNavPages.PasskeysNavClass(ViewContext)" id="passkeys" asp-page="./Passkeys" aria-current="@(ManageNavPages.PasskeysNavClass(ViewContext) != null ? "page" : null)">🔑 パスキー</a></li>
     @if (hasExternalLogins)
     {
-        <li id="external-logins" class="nav-item"><a id="external-login" class="nav-link @ManageNavPages.ExternalLoginsNavClass(ViewContext)" asp-page="./ExternalLogins">External logins</a></li>
+        <li id="external-logins" class="nav-item"><a id="external-login" class="nav-link @ManageNavPages.ExternalLoginsNavClass(ViewContext)" asp-page="./ExternalLogins" aria-current="@(ManageNavPages.ExternalLoginsNavClass(ViewContext) != null ? "page" : null)">外部ログイン</a></li>
     }
-    <li class="nav-item"><a class="nav-link @ManageNavPages.PersonalDataNavClass(ViewContext)" id="personal-data" asp-page="./PersonalData">Personal data</a></li>
+    <li class="nav-item"><a class="nav-link @ManageNavPages.PersonalDataNavClass(ViewContext)" id="personal-data" asp-page="./PersonalData" aria-current="@(ManageNavPages.PersonalDataNavClass(ViewContext) != null ? "page" : null)">個人データ</a></li>
 </ul>
+</nav>

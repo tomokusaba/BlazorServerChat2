@@ -1,6 +1,8 @@
 using BlazorServerChat2.Data;
 using BlazorServerChat2.Shared.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlazorServerChat2.Controllers;
 
@@ -9,21 +11,23 @@ namespace BlazorServerChat2.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/osaifu-list")]
+[EnableRateLimiting("api")]
 public class OsaifuListController(ApplicationDbContext context) : ControllerBase
 {
     /// <summary>
     /// 全員のお財布一覧を取得
     /// </summary>
     [HttpGet]
-    public ActionResult<List<OsaifuDto>> GetAllOsaifus()
+    public async Task<ActionResult<List<OsaifuDto>>> GetAllOsaifus()
     {
-        var osaifus = context.Osaifus
+        var osaifus = await context.Osaifus
+            .AsNoTracking()
             .Select(o => new OsaifuDto
             {
                 Name = o.Name ?? string.Empty,
                 Kingaku = o.Kingaku
             })
-            .ToList();
+            .ToListAsync(HttpContext.RequestAborted);
 
         return Ok(osaifus);
     }

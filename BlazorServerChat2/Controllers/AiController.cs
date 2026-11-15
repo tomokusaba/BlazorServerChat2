@@ -3,6 +3,8 @@ using BlazorServerChat2.Hubs;
 using BlazorServerChat2.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,10 +16,12 @@ namespace BlazorServerChat2.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = "ApiPolicy")]
+[EnableRateLimiting("ai")]
 public class AiController(
     AgentFrameworkLogic agentLogic,
     ApplicationDbContext context,
     IHubContext<BlazorChatHub> hubContext,
+    IOutputCacheStore outputCacheStore,
     ILogger<AiController> logger) : ControllerBase
 {
     /// <summary>
@@ -41,10 +45,10 @@ public class AiController(
             // 残高チェック（500円必要）
             var osaifu = await context.Osaifus
                 .Where(o => o.Name == userName)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
             var currentBalance = osaifu?.Kingaku ?? 0;
-            if (currentBalance < 500)
+            if (osaifu == null || currentBalance < 500)
             {
                 return BadRequest(new AiChatResponse
                 {
@@ -65,18 +69,18 @@ public class AiController(
                 UserId = "AI_HONOKA"
             };
             context.Chats.Add(aiChat);
-            await context.SaveChangesAsync();
+            osaifu.Kingaku -= 500;
+            await context.SaveChangesAsync(HttpContext.RequestAborted);
+            await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
             // SignalRでリアルタイム送信
-            await hubContext.Clients.All.SendAsync("AiMessageReceived", "ほのか", response, aiChat.Time);
+            await hubContext.Clients.All.SendAsync(
+                "AiMessageReceived",
+                "ほのか",
+                response,
+                aiChat.Time,
+                HttpContext.RequestAborted);
             logger.LogInformation("AI response saved and broadcast: {Response}", response);
-
-            // 残高を減らす（500円消費）
-            if (osaifu != null)
-            {
-                osaifu.Kingaku -= 500;
-                await context.SaveChangesAsync();
-            }
 
             return Ok(new AiChatResponse
             {
@@ -117,10 +121,10 @@ public class AiController(
             // 残高チェック（1000円必要）
             var osaifu = await context.Osaifus
                 .Where(o => o.Name == userName)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
             var currentBalance = osaifu?.Kingaku ?? 0;
-            if (currentBalance < 1000)
+            if (osaifu == null || currentBalance < 1000)
             {
                 return BadRequest(new AiChatResponse
                 {
@@ -144,22 +148,21 @@ public class AiController(
                     UserId = agentName == "ほのか" ? "AI_HONOKA" : "AI_MIZUKI"
                 };
                 context.Chats.Add(aiChat);
-                await context.SaveChangesAsync();
 
                 // SignalRでリアルタイム送信（ストリーミング）
-                await hubContext.Clients.All.SendAsync("AiMessageReceived", agentName, message, aiChat.Time);
-                logger.LogInformation("Group AI response saved and broadcast from {AgentName}: {Message}", agentName, message);
-                
-                // 少し待機してストリーミング効果を出す
-                await Task.Delay(100);
+                await hubContext.Clients.All.SendAsync(
+                    "AiMessageReceived",
+                    agentName,
+                    message,
+                    aiChat.Time,
+                    HttpContext.RequestAborted);
+                logger.LogInformation("Group AI response broadcast from {AgentName}: {Message}", agentName, message);
             });
 
             // 残高を減らす（1000円消費 - 二人と話すとお得！）
-            if (osaifu != null)
-            {
-                osaifu.Kingaku -= 1000;
-                await context.SaveChangesAsync();
-            }
+            osaifu.Kingaku -= 1000;
+            await context.SaveChangesAsync(HttpContext.RequestAborted);
+            await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
             return Ok(new AiChatResponse
             {

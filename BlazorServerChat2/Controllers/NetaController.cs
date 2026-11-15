@@ -2,6 +2,8 @@ using BlazorServerChat2.Data;
 using BlazorServerChat2.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlazorServerChat2.Controllers;
 
@@ -11,15 +13,17 @@ namespace BlazorServerChat2.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = "ApiPolicy")]
+[EnableRateLimiting("api")]
 public class NetaController(ApplicationDbContext context) : ControllerBase
 {
     /// <summary>
     /// ネタ一覧を取得
     /// </summary>
     [HttpGet]
-    public ActionResult<List<NetaDto>> GetNetas()
+    public async Task<ActionResult<List<NetaDto>>> GetNetas()
     {
-        var netas = context.NetaMastar
+        var netas = await context.NetaMastar
+            .AsNoTracking()
             .OrderByDescending(n => n.CreateDate)
             .Select(n => new NetaDto
             {
@@ -27,7 +31,7 @@ public class NetaController(ApplicationDbContext context) : ControllerBase
                 Neta = n.Neta,
                 CreateDate = n.CreateDate
             })
-            .ToList();
+            .ToListAsync(HttpContext.RequestAborted);
 
         return Ok(netas);
     }
@@ -36,7 +40,7 @@ public class NetaController(ApplicationDbContext context) : ControllerBase
     /// ネタを追加
     /// </summary>
     [HttpPost]
-    public ActionResult<NetaDto> AddNeta([FromBody] AddNetaRequest request)
+    public async Task<ActionResult<NetaDto>> AddNeta([FromBody] AddNetaRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Neta))
         {
@@ -50,7 +54,7 @@ public class NetaController(ApplicationDbContext context) : ControllerBase
         };
 
         context.NetaMastar.Add(neta);
-        context.SaveChanges();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
 
         return Ok(new NetaDto
         {

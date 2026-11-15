@@ -2,6 +2,8 @@ using BlazorServerChat2.Data;
 using BlazorServerChat2.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -13,8 +15,10 @@ namespace BlazorServerChat2.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = "ApiPolicy")]
+[EnableRateLimiting("api")]
 public class UserSettingsController(
     ApplicationDbContext context,
+    IOutputCacheStore outputCacheStore,
     ILogger<UserSettingsController> logger) : ControllerBase
 {
     /// <summary>
@@ -38,7 +42,7 @@ public class UserSettingsController(
                 IconNumber = s.IconNumber,
                 BackGroundColor = s.BackGroundColor
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
         if (settings == null)
         {
@@ -66,7 +70,7 @@ public class UserSettingsController(
 
         var settings = await context.UserChatSetting
             .Where(s => s.Id == userId)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
         if (settings == null)
         {
@@ -84,7 +88,8 @@ public class UserSettingsController(
             settings.BackGroundColor = request.BackGroundColor;
         }
 
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
+        await outputCacheStore.EvictByTagAsync("icons", HttpContext.RequestAborted);
 
         return Ok(new UserChatSettingDto
         {
@@ -100,6 +105,7 @@ public class UserSettingsController(
     /// <returns>アイコン一覧</returns>
     [HttpGet("icons")]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "icons")]
     public async Task<ActionResult<IEnumerable<IconDto>>> GetIcons()
     {
         var icons = await context.IconMaster
@@ -109,7 +115,7 @@ public class UserSettingsController(
                 IconBase64 = i.Icon != null ? Convert.ToBase64String(i.Icon) : null,
                 IconName = i.IconName
             })
-            .ToListAsync();
+            .ToListAsync(HttpContext.RequestAborted);
 
         return Ok(icons);
     }
@@ -121,6 +127,7 @@ public class UserSettingsController(
     /// <returns>アイコン</returns>
     [HttpGet("icons/{iconNumber}")]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "icons")]
     public async Task<ActionResult<IconDto>> GetIcon(int iconNumber)
     {
         var icon = await context.IconMaster
@@ -131,7 +138,7 @@ public class UserSettingsController(
                 IconBase64 = i.Icon != null ? Convert.ToBase64String(i.Icon) : null,
                 IconName = i.IconName
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
         if (icon == null)
         {
@@ -148,25 +155,66 @@ public class UserSettingsController(
     /// <returns>アイコン</returns>
     [HttpGet("icons/user/{userId}")]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "icons")]
     public async Task<ActionResult<BlazorServerChat2.Shared.Models.IconDto>> GetUserIcon(string userId)
     {
-        var userSetting = await context.UserChatSetting
-            .Where(s => s.Id == userId)
-            .FirstOrDefaultAsync();
+        var icon = await (
+            from setting in context.UserChatSetting
+            join candidate in context.IconMaster
+                on setting.IconNumber equals candidate.IconNumber
+            where setting.Id == userId
+            select candidate)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
-        if (userSetting == null)
+        if (icon == null)
         {
             return NotFound();
         }
-
-        var icon = await context.IconMaster
-            .Where(i => i.IconNumber == userSetting.IconNumber)
-            .FirstOrDefaultAsync();
 
         return Ok(new BlazorServerChat2.Shared.Models.IconDto
         {
             UserId = userId,
             IconBase64 = icon?.Icon != null ? Convert.ToBase64String(icon.Icon) : string.Empty
         });
+    }
+
+    /// <summary>
+    /// 複数ユーザーのアイコンを一括取得
+    /// </summary>
+    /// <param name="userIds">取得対象のユーザーID</param>
+    /// <returns>ユーザーごとのアイコン一覧</returns>
+    [HttpPost("icons/users")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IEnumerable<IconDto>>> GetUserIcons([FromBody] IReadOnlyCollection<string> userIds)
+    {
+        var ids = userIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct()
+            .Take(200)
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return Ok(Array.Empty<IconDto>());
+        }
+
+        var icons = await (
+            from setting in context.UserChatSetting
+            join icon in context.IconMaster
+                on setting.IconNumber equals icon.IconNumber
+            where ids.Contains(setting.Id)
+            select new
+            {
+                setting.Id,
+                icon.Icon
+            })
+            .AsNoTracking()
+            .ToListAsync(HttpContext.RequestAborted);
+
+        return Ok(icons.Select(icon => new IconDto
+        {
+            UserId = icon.Id ?? string.Empty,
+            IconBase64 = icon.Icon != null ? Convert.ToBase64String(icon.Icon) : string.Empty
+        }));
     }
 }

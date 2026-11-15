@@ -1,8 +1,14 @@
 using BlazorServerChat2.Data;
+using BlazorServerChat2.Services;
 using BlazorServerChat2.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Markdig;
+using Ganss.Xss;
+using System.Text.RegularExpressions;
 
 namespace BlazorServerChat2.Controllers;
 
@@ -12,12 +18,21 @@ namespace BlazorServerChat2.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = "ApiPolicy")]
+[EnableRateLimiting("api")]
 public class ChatController(
     ApplicationDbContext context,
     Room room,
     UserChatSettingCache userChatSettingCache,
+    IOutputCacheStore outputCacheStore,
+    HtmlSanitizer htmlSanitizer,
+    IzakayaStateService izakayaStateService,
     ILogger<ChatController> logger) : ControllerBase
 {
+    /// <summary>
+    /// 一度に取得できるチャット数の上限
+    /// </summary>
+    private const int MaxPageSize = 200;
+
     /// <summary>
     /// チャット一覧を取得
     /// </summary>
@@ -25,13 +40,18 @@ public class ChatController(
     /// <param name="pageSize">ページサイズ（デフォルト: 50）</param>
     /// <returns>チャット一覧</returns>
     [HttpGet]
+    [AllowAnonymous]
+    [OutputCache(PolicyName = "public-chat")]
     public async Task<ActionResult<IEnumerable<ChatDto>>> GetChats(
         [FromQuery] int page = 1, 
         [FromQuery] int pageSize = 50)
     {
+        page = Math.Clamp(page, 1, 10_000);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         logger.LogInformation("Getting chats - Page: {Page}, PageSize: {PageSize}", page, pageSize);
         
         var chats = await context.Chats
+            .AsNoTracking()
             .OrderByDescending(c => c.Time)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -42,8 +62,9 @@ public class ChatController(
                 Message = c.Message,
                 UserId = c.UserId
             })
-            .ToListAsync();
+            .ToListAsync(HttpContext.RequestAborted);
 
+        RenderAiMessages(chats);
         return Ok(chats);
     }
 
@@ -51,13 +72,19 @@ public class ChatController(
     /// 指定日時より新しいチャットを取得
     /// </summary>
     /// <param name="afterTime">この日時以降のチャットを取得</param>
+    /// <param name="pageSize">一度に取得するチャット数</param>
     /// <returns>チャット一覧</returns>
     [HttpGet("after")]
-    public async Task<ActionResult<IEnumerable<ChatDto>>> GetChatsAfter([FromQuery] DateTime afterTime)
+    public async Task<ActionResult<IEnumerable<ChatDto>>> GetChatsAfter(
+        [FromQuery] DateTime afterTime,
+        [FromQuery] int pageSize = 100)
     {
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         var chats = await context.Chats
+            .AsNoTracking()
             .Where(c => c.Time > afterTime)
             .OrderBy(c => c.Time)
+            .Take(pageSize)
             .Select(c => new ChatDto
             {
                 Time = c.Time,
@@ -65,8 +92,9 @@ public class ChatController(
                 Message = c.Message,
                 UserId = c.UserId
             })
-            .ToListAsync();
+            .ToListAsync(HttpContext.RequestAborted);
 
+        RenderAiMessages(chats);
         return Ok(chats);
     }
 
@@ -78,9 +106,10 @@ public class ChatController(
     public async Task<ActionResult<DateTime?>> GetLatestTime()
     {
         var latestTime = await context.Chats
+            .AsNoTracking()
             .OrderByDescending(c => c.Time)
             .Select(c => (DateTime?)c.Time)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
         return Ok(latestTime);
     }
@@ -91,18 +120,22 @@ public class ChatController(
     /// <returns>在室状況</returns>
     [HttpGet("room-status")]
     [AllowAnonymous]
-    public ActionResult<RoomStatusDto> GetRoomStatus()
+    public async Task<ActionResult<RoomStatusDto>> GetRoomStatus()
     {
+        var userIds = room.roomNames.ToArray();
+        await userChatSettingCache.LoadUserNamesAsync(userIds);
         // UserIdからユーザー名に変換
-        var userNames = room.roomNames
-            .Select(userId => userChatSettingCache.GetUserName(userId) ?? userId)
+        var userNames = userIds
+            .Select(userId => userChatSettingCache.GetUserName(userId))
+            .Where(userName => !string.IsNullOrWhiteSpace(userName))
+            .Select(userName => userName!)
             .ToList();
             
         return Ok(new RoomStatusDto
         {
-            RoomCount = room.roomCount,
+            RoomCount = userIds.Length,
             RoomNames = userNames,
-            RoomUserIds = room.roomNames.ToList()
+            RoomUserIds = userIds.ToList()
         });
     }
 
@@ -114,6 +147,10 @@ public class ChatController(
     {
         var userName = User.Identity?.Name;
         var userId = User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
+        if (!string.IsNullOrEmpty(userId))
+        {
+            room.SendMsg(userId);
+        }
         
         if (string.IsNullOrWhiteSpace(request.Message))
         {
@@ -124,6 +161,14 @@ public class ChatController(
         if (request.Message.StartsWith("[ほのか]"))
         {
             return BadRequest(new SendChatResponse { Success = false, ErrorMessage = "このメッセージは送信できません" });
+        }
+
+        if (!string.IsNullOrEmpty(userId))
+        {
+            request.Message = await izakayaStateService.TransformMessageAsync(
+                userId,
+                request.Message,
+                HttpContext.RequestAborted);
         }
 
         // チャットを保存
@@ -146,7 +191,8 @@ public class ChatController(
             context.Osaifus.Add(new Osaifu { Name = userName, Kingaku = 100 });
         }
 
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
+        await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
         return Ok(new SendChatResponse 
         { 
@@ -171,14 +217,18 @@ public class ChatController(
         var userName = User.Identity?.Name;
         var userId = User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
 
-        var netas = await context.NetaMastar.ToListAsync();
-        if (netas.Count == 0)
+        var neta = await context.NetaMastar
+            .AsNoTracking()
+            .OrderBy(_ => Guid.NewGuid())
+            .Select(n => n.Neta)
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
+
+        if (neta == null)
         {
             return Ok(new SendChatResponse { Success = false, ErrorMessage = "ネタがありません" });
         }
 
-        var randomNeta = netas.RandomElementAt();
-        var message = $"[ほのか] : {userName}さん{randomNeta.Neta}";
+        var message = $"[ほのか] : {userName}さん{neta}";
 
         // チャットを保存
         var chat = new Chat
@@ -188,7 +238,8 @@ public class ChatController(
             UserId = userId ?? string.Empty
         };
         context.Chats.Add(chat);
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
+        await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
         return Ok(new SendChatResponse 
         { 
@@ -213,9 +264,9 @@ public class ChatController(
         var userId = User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
 
         // ルームに追加（Roomクラスのメソッドを使用）
-        if (!string.IsNullOrEmpty(userName))
+        if (!string.IsNullOrEmpty(userId))
         {
-            room.SendMsg(userName);
+            room.SendMsg(userId);
         }
 
         // 入室メッセージを保存
@@ -227,7 +278,8 @@ public class ChatController(
             UserId = userId ?? string.Empty
         };
         context.Chats.Add(chat);
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
+        await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
         return Ok(new SendChatResponse 
         { 
@@ -252,9 +304,9 @@ public class ChatController(
         var userId = User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
 
         // ルームから削除（Roomクラスのメソッドを使用）
-        if (!string.IsNullOrEmpty(userName))
+        if (!string.IsNullOrEmpty(userId))
         {
-            room.LeaveRoom(userName);
+            room.LeaveRoom(userId);
         }
 
         // 退室メッセージを保存
@@ -266,7 +318,8 @@ public class ChatController(
             UserId = userId ?? string.Empty
         };
         context.Chats.Add(chat);
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(HttpContext.RequestAborted);
+        await outputCacheStore.EvictByTagAsync("chats", HttpContext.RequestAborted);
 
         return Ok(new SendChatResponse 
         { 
@@ -280,4 +333,45 @@ public class ChatController(
             }
         });
     }
+
+    /// <summary>
+    /// AI投稿のみMarkdownをHTMLへ変換し、安全なタグと属性に限定します。
+    /// </summary>
+    /// <param name="messages">変換対象のチャット一覧</param>
+    private void RenderAiMessages(IEnumerable<ChatDto> messages)
+    {
+        foreach (var message in messages.Where(IsAiMessage))
+        {
+            var pipeline = new MarkdownPipelineBuilder()
+                .UseAdvancedExtensions()
+                .UseEmphasisExtras()
+                .UseBootstrap()
+                .UseAutoLinks()
+                .Build();
+            var source = Regex.Replace(
+                message.Message,
+                @"<p\b[^>]*>(?<content>.*?)</p>",
+                match => Markdown.ToHtml(match.Groups["content"].Value, pipeline),
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            source = Regex.Replace(
+                source,
+                @"\*\*(?<text>.+?)\*\*",
+                "<strong>${text}</strong>",
+                RegexOptions.Singleline);
+            source = Regex.Replace(
+                source,
+                @"__(?<text>.+?)__",
+                "<strong>${text}</strong>",
+                RegexOptions.Singleline);
+            message.HtmlMessage = htmlSanitizer.Sanitize(Markdown.ToHtml(source, pipeline));
+        }
+    }
+
+    /// <summary>
+    /// サーバーが付与したAIユーザーIDを持つ投稿か判定します。
+    /// </summary>
+    /// <param name="message">判定対象のチャット</param>
+    /// <returns>AI投稿の場合はtrue</returns>
+    private static bool IsAiMessage(ChatDto message) =>
+        message.UserId.StartsWith("AI_", StringComparison.Ordinal);
 }

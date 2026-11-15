@@ -1,4 +1,4 @@
-﻿using System.Timers;
+﻿using System.Collections.Concurrent;
 namespace BlazorServerChat2.Data
 {
     /// <summary>
@@ -7,46 +7,16 @@ namespace BlazorServerChat2.Data
     /// </summary>
     public class Room
     {
-        private System.Timers.Timer timer;
-        //public event Action OnChange;
         /// <summary>
         /// 在室管理辞書
         /// </summary>
-        public Dictionary<string, DateTime> room = new Dictionary<string, DateTime>();
+        public ConcurrentDictionary<string, DateTime> room = new();
         /// <summary>
         /// 在室人数
         /// </summary>
-        public int roomCount = 0;
-        public IEnumerable<string> roomNames = new List<string>();
+        public int roomCount => room.Count;
+        public IEnumerable<string> roomNames => room.Keys.ToArray();
 
-
-        /// <summary>
-        /// コンストラクタ
-        /// タイマーを設定
-        /// </summary>
-        public Room()
-        {
-            timer = new System.Timers.Timer(10000);
-            timer.Elapsed += (sender, e) =>
-            {
-                CheckTime();
-                roomCount = room.Count;
-                //NotifyStateChanged();
-            };
-            timer.Start();
-        }
-
-        private IEnumerable<string> GetRoomIds()
-        {
-            var res = room.ToList();
-            List<string> names = new List<string>();
-            foreach (var room in res)
-            {
-               
-                names.Add(room.Key);
-            }
-            return names;
-        }
 
         /// <summary>
         /// 入室したときの処理
@@ -55,10 +25,11 @@ namespace BlazorServerChat2.Data
         /// <param name="userid">入室したユーザID</param>
         public void SendMsg(string userid)
         {
-            room[userid] = DateTime.Now;
-            roomCount = room.Count;
-            //NotifyStateChanged();
-            roomNames = GetRoomIds();
+            if (string.IsNullOrWhiteSpace(userid))
+            {
+                return;
+            }
+            room[userid] = DateTime.UtcNow;
         }
 
         /// <summary>
@@ -68,27 +39,11 @@ namespace BlazorServerChat2.Data
         /// <param name="userid">退室したユーザID</param>
         public void LeaveRoom(string userid)
         {
-            if (room.ContainsKey((userid)))
+            if (string.IsNullOrWhiteSpace(userid))
             {
-                room.Remove((userid));
+                return;
             }
-            roomCount = room.Count;
-            //NotifyStateChanged();
-            roomNames = GetRoomIds();
-        }
-
-        /// <summary>
-        /// タイマー判定
-        /// 1時間発言がなければ退室したものとみなす
-        /// </summary>
-        private void CheckTime()
-        {
-            var DeleteObj = room.Where(x => x.Value <= DateTime.Now.AddHours(-1)).Select(x => x.Key);
-            foreach (var x in DeleteObj)
-            {
-                room.Remove(x);
-            }
-            roomNames = GetRoomIds();
+            room.TryRemove(userid, out _);
         }
 
         //private void NotifyStateChanged() => OnChange?.Invoke();

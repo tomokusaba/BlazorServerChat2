@@ -9,7 +9,7 @@
 <div class="row">
     <div class="col-md-6">
         <form id="registerForm" asp-route-returnUrl="@Model.ReturnUrl" method="post">
-            <h2>Create a new account.</h2>
+            <h2>新しいアカウントを登録</h2>
             <hr />
             念のためEmailアドレスを登録ください。（いわゆるあらし対策）
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
@@ -35,12 +35,12 @@
                 <label asp-for="Input.ConfirmPassword">パスワード確認</label>
                 <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
             </div>
-            <button id="registerSubmit" type="submit" class="w-100 btn btn-lg btn-primary">Register</button>
+            <button id="registerSubmit" type="submit" class="w-100 btn btn-lg btn-primary">登録</button>
         </form>
     </div>
     <div class="col-md-6 col-md-offset-2">
         <section>
-            <h3></h3>
+            <h2>登録前のご案内</h2>
             <hr />
         </section>
     </div>

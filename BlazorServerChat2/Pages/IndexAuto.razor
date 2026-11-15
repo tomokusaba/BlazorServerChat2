@@ -1,5 +1,6 @@
 @attribute [Authorize]
 @page "/"
+@page "/chat-server"
 @using BlazorServerChat2.Services
 @using Microsoft.AspNetCore.Components.Web
 @implements IDisposable
@@ -7,9 +8,10 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject PersistentComponentState PersistentState
 
+<PageTitle>あびやチャット</PageTitle>
 @* クライアントコンポーネントをInteractiveAutoでレンダリング 🚀 *@
 <BlazorServerChat2.Client.Pages.IndexAutoClient 
-    @rendermode="@(new InteractiveAutoRenderMode(prerender: false))"
+    @rendermode="InteractiveAuto"
     InitialJwtToken="@_jwtToken"
     InitialUserId="@_userId"
     InitialUserName="@_userName" />

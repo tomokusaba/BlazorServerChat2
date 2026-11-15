@@ -259,7 +259,10 @@ namespace BlazorServerChat2.Data
         [Description("場所コードの地域の天気を返す")]
         private async Task<string> GetWeather([Description("場所コード")] int place)
         {
-            var response = await _httpClient.GetAsync($"https://www.jma.go.jp/bosai/forecast/data/forecast/{place}.json");
+            using var response = await _httpClient.GetAsync(
+                $"https://www.jma.go.jp/bosai/forecast/data/forecast/{place}.json",
+                HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsStringAsync();
         }
 

@@ -6,9 +6,10 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject PersistentComponentState PersistentState
 
+<PageTitle>お財布リスト</PageTitle>
 @* クライアントコンポーネントをInteractiveAutoでレンダリング 💰 *@
 <BlazorServerChat2.Client.Pages.OsaifuLogClient 
-    @rendermode="@(new InteractiveAutoRenderMode(prerender: false))"
+    @rendermode="InteractiveAuto"
     InitialJwtToken="@_jwtToken" />
 
 @code {

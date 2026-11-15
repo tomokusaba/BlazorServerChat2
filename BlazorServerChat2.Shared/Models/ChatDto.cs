@@ -19,6 +19,11 @@ public class ChatDto
     /// 発言内容
     /// </summary>
     public string Message { get; set; } = string.Empty;
+
+    /// <summary>
+    /// AI投稿のみ表示可能なサニタイズ済みHTML
+    /// </summary>
+    public string? HtmlMessage { get; set; }
     
     /// <summary>
     /// 発言者ID

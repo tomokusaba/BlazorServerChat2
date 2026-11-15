@@ -2,21 +2,21 @@
 @model BlazorServerChat2.Pages.ErrorModel
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Error</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>エラー</title>
     <link href="~/css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="~/css/site.css" rel="stylesheet" asp-append-version="true" />
 </head>
 
 <body>
-    <div class="main">
+    <main class="main" role="main">
         <div class="content px-4">
-            <h1 class="text-danger">Error.</h1>
-            <h2 class="text-danger">An error occurred while processing your request.</h2>
+            <h1 class="text-danger">エラーが発生しました</h1>
+            <p class="fs-5">要求の処理中に問題が発生しました。時間をおいて再試行してください。</p>
 
             @if (Model.ShowRequestId)
             {
@@ -36,7 +36,7 @@
                 and restarting the app.
             </p>
         </div>
-    </div>
+    </main>
 </body>
 
 </html>

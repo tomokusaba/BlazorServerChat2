@@ -1,12 +1,12 @@
 ﻿@inject IHostEnvironment Env
-@inject IConfiguration Configuration
 
 <!DOCTYPE html>
 <html lang="ja" style="height:100%">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="@(Configuration["BasePath"] ?? "/")" />
+    <meta name="description" content="あびやチャットと会話ログ、設定を利用できるコミュニケーションサービスです。" />
+    <BasePath />
     <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
     <link href="css/site.css" rel="stylesheet" />
     <link href="BlazorServerChat2.styles.css" rel="stylesheet" />
@@ -24,7 +24,7 @@
     </script>
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9638606265613636"
         crossorigin="anonymous"></script>
-    <HeadOutlet @rendermode="InteractiveAuto" />
+    <HeadOutlet />
 </head>
 <body style="height:100%">
     @* Routesはサーバーアセンブリにあるため、InteractiveAutoを指定しない *@
@@ -44,35 +44,10 @@
                 An error has occurred. This app may no longer respond until reloaded.
             </text>
         }
-        <a href="" class="reload" aria-label="アプリを再読み込み">Reload</a>
-        <a class="dismiss" role="button" aria-label="エラー表示を閉じる" tabindex="0">🗙</a>
+        <button type="button" class="reload" onclick="location.reload()" aria-label="アプリを再読み込み">再読み込み</button>
+        <button type="button" class="dismiss" onclick="document.getElementById('blazor-error-ui').style.display='none'" aria-label="エラー表示を閉じる">閉じる</button>
     </div>
 
-    <script src="_framework/blazor.web.js" autostart="false"></script>
-    <script>
-        Blazor.start({
-            // Server側の設定
-            circuit: {
-                // SignalR接続設定（Microsoft Learn推奨）
-                configureSignalR: function (builder) {
-                    builder.withServerTimeout(60000)      // サーバータイムアウト（60秒）
-                           .withKeepAliveInterval(15000); // KeepAlive間隔（15秒）
-                },
-                reconnectionOptions: {
-                    maxRetries: 3000,
-                    retryIntervalMilliseconds: 2000
-                }
-            },
-            // WebAssembly側の設定（InteractiveAuto用）🌐
-            webAssembly: {
-                loadBootResource: function (type, name, defaultUri, integrity) {
-                    console.log(`📦 WASM Loading: ${type} - ${name}`);
-                    return defaultUri;
-                }
-            }
-        }).catch((err) => {
-            console.error('❌ Blazor start failed:', err);
-        });
-    </script>
+    <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

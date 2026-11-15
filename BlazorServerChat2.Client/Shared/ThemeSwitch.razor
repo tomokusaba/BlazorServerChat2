@@ -1,6 +1,6 @@
-@* テーマスイッチ - IThemeService（Fluent UI）でダーク/ライトを切り替える。静的SSRページでも動くようInteractiveServerを指定 *@
-@rendermode InteractiveServer
-@* CSSでスイッチ風デザインを実現 *@
+@namespace BlazorServerChat2.Shared
+@using Microsoft.AspNetCore.Components.Web
+@inject IThemeService ThemeService
 
 <style>
     .theme-switch {
@@ -11,11 +11,14 @@
         color: #ffffff;
         user-select: none;
     }
-    
+
     .theme-switch input {
-        display: none;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
     }
-    
+
     .theme-switch .slider {
         position: relative;
         width: 44px;
@@ -24,7 +27,7 @@
         border-radius: 24px;
         transition: background-color 0.3s ease;
     }
-    
+
     .theme-switch .slider::before {
         content: '';
         position: absolute;
@@ -37,29 +40,33 @@
         transition: transform 0.3s ease;
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     }
-    
+
     .theme-switch input:checked + .slider {
         background-color: var(--accent-fill-rest, #185ABD);
     }
-    
+
     .theme-switch input:checked + .slider::before {
         transform: translateX(20px);
     }
-    
+
+    .theme-switch input:focus-visible + .slider {
+        outline: 3px solid #ffffff;
+        outline-offset: 3px;
+    }
+
     .theme-switch:hover .slider {
         background-color: rgba(255, 255, 255, 0.5);
     }
-    
+
     .theme-switch input:checked:hover + .slider {
         background-color: var(--accent-fill-hover, #1a6fd4);
     }
 </style>
 
-@inject IThemeService ThemeService
-
 <label class="theme-switch">
-    <input type="checkbox" role="switch" aria-label="テーマ切り替え" checked="@_isDark" @onchange="OnToggleAsync" />
+    <input type="checkbox" role="switch" aria-checked="@_isDark" checked="@_isDark" @onchange="OnToggleAsync" />
     <span class="slider" aria-hidden="true"></span>
+    <span class="visually-hidden">ダークモードを切り替える。現在:</span>
     <span>@(_isDark ? "🌙 Dark" : "☀️ Light")</span>
 </label>
 
@@ -78,8 +85,6 @@
     private async Task OnToggleAsync(ChangeEventArgs e)
     {
         _isDark = e.Value is bool isChecked && isChecked;
-        MainLayout.DarkMode = _isDark;
-        MainLayout.RaiseDarkModeChanged();
         await ThemeService.SetThemeAsync(_isDark ? ThemeMode.Dark : ThemeMode.Light);
     }
 }

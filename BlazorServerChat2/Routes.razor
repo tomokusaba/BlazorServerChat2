@@ -14,9 +14,10 @@
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <PageTitle>Not found</PageTitle>
+        <PageTitle>ページが見つかりません</PageTitle>
         <LayoutView Layout="@typeof(MainLayout)">
-            <p role="alert">Sorry, there's nothing at this address.</p>
+            <h1>ページが見つかりません</h1>
+            <p role="alert">指定されたページは存在しないか、移動されました。</p>
         </LayoutView>
     </NotFound>
 </Router>

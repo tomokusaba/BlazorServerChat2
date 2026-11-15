@@ -66,6 +66,23 @@ namespace BlazorServerChat2.Data.Migrations
 
             modelBuilder.Entity("BlazorServerChat2.Data.MenuMaster", b =>
                 {
+                    b.Property<double>("AlcoholPercent")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double>("IntoxicationPoints")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("IsAlcohol")
+                        .HasColumnType("bit");
+
                     b.Property<int>("MenuId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
@@ -78,12 +95,103 @@ namespace BlazorServerChat2.Data.Migrations
                     b.Property<int>("Price")
                         .HasColumnType("int");
 
+                    b.Property<double>("SlurThreshold")
+                        .HasColumnType("float");
+
                     b.Property<int>("WaitTime")
                         .HasColumnType("int");
 
                     b.HasKey("MenuId");
 
                     b.ToTable("MenuMaster", (string)null);
+                });
+
+            modelBuilder.Entity("BlazorServerChat2.Data.IzakayaOrder", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<double>("IntoxicationPoints")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("IsAlcohol")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MenuId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MenuName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("OrderedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Price")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReadyAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ServedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double>("SlurThreshold")
+                        .HasColumnType("float");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("Status", "ReadyAt");
+                    b.HasIndex("UserId", "OrderedAt");
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] <> ''");
+
+                    b.ToTable("IzakayaOrders", (string)null);
+                });
+
+            modelBuilder.Entity("BlazorServerChat2.Data.UserIntoxication", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<double>("AlcoholLoad")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("LastUpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<double>("SlurThreshold")
+                        .HasColumnType("float");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserIntoxications", (string)null);
                 });
 
             modelBuilder.Entity("BlazorServerChat2.Data.NetaMastar", b =>

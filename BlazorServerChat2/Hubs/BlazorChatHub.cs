@@ -1,11 +1,8 @@
-﻿using System;
-using System.Threading.Tasks;
+﻿using System.Collections.Concurrent;
+using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using BlazorServerChat2.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using static BlazorServerChat2.Pages.Index;
-using System.Collections.Concurrent;
 using BlazorServerChat2.Shared.Models;
 
 namespace BlazorServerChat2.Hubs
@@ -17,10 +14,24 @@ namespace BlazorServerChat2.Hubs
     {
         public const string HubUrl = "/chat";
         private readonly ILogger<BlazorChatHub> _logger;
+        private readonly Room _room;
+        private readonly UserChatSettingCache _userChatSettingCache;
+        private static readonly ConcurrentDictionary<string, string> ConnectionUsers = new();
 
-        public BlazorChatHub(ILogger<BlazorChatHub> logger)
+        /// <summary>
+        /// チャットハブを初期化します。
+        /// </summary>
+        /// <param name="logger">ロガー</param>
+        /// <param name="room">在室管理</param>
+        /// <param name="userChatSettingCache">ユーザー名キャッシュ</param>
+        public BlazorChatHub(
+            ILogger<BlazorChatHub> logger,
+            Room room,
+            UserChatSettingCache userChatSettingCache)
         {
             _logger = logger;
+            _room = room;
+            _userChatSettingCache = userChatSettingCache;
         }
 
         /// <summary>
@@ -32,7 +43,13 @@ namespace BlazorServerChat2.Hubs
         public async Task Broadcast(string username, Message message)
         {
             _logger.LogDebug("Broadcast from {Username}: {Message}", username, message.Body);
+            var userId = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!string.IsNullOrEmpty(userId))
+            {
+                _room.SendMsg(userId);
+            }
             await Clients.All.SendAsync("Broadcast", username, message);
+            await BroadcastRoomStatusAsync();
         }
 
         /// <summary>
@@ -48,10 +65,17 @@ namespace BlazorServerChat2.Hubs
         /// コネクション接続時
         /// </summary>
         /// <returns></returns>
-        public override Task OnConnectedAsync()
+        public override async Task OnConnectedAsync()
         {
             _logger.LogInformation("{ConnectionId} connected", Context.ConnectionId);
-            return base.OnConnectedAsync();
+            var userId = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!string.IsNullOrEmpty(userId))
+            {
+                ConnectionUsers[Context.ConnectionId] = userId;
+                _room.SendMsg(userId);
+                await BroadcastRoomStatusAsync();
+            }
+            await base.OnConnectedAsync();
         }
 
         /// <summary>
@@ -69,7 +93,33 @@ namespace BlazorServerChat2.Hubs
             {
                 _logger.LogInformation("Disconnected: {ConnectionId}", Context.ConnectionId);
             }
+            if (ConnectionUsers.TryRemove(Context.ConnectionId, out var userId)
+                && !ConnectionUsers.Values.Contains(userId))
+            {
+                _room.LeaveRoom(userId);
+                await BroadcastRoomStatusAsync();
+            }
             await base.OnDisconnectedAsync(e);
+        }
+
+        /// <summary>
+        /// 最新の在室状況を接続中の全クライアントへ通知します。
+        /// </summary>
+        private async Task BroadcastRoomStatusAsync()
+        {
+            var userIds = _room.roomNames.ToArray();
+            await _userChatSettingCache.LoadUserNamesAsync(userIds);
+            var status = new RoomStatusDto
+            {
+                RoomCount = userIds.Length,
+                RoomNames = userIds
+                    .Select(userId => _userChatSettingCache.GetUserName(userId))
+                    .Where(userName => !string.IsNullOrWhiteSpace(userName))
+                    .Select(userName => userName!)
+                    .ToList(),
+                RoomUserIds = userIds.ToList()
+            };
+            await Clients.All.SendAsync("RoomStatusChanged", status);
         }
     }
 }

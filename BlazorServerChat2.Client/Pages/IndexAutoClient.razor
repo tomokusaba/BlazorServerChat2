@@ -7,7 +7,6 @@
 @using Microsoft.AspNetCore.Components.Web
 @using System.Net.Http.Json
 @using System.Net.Http.Headers
-@using System.Runtime.InteropServices
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.FluentUI.AspNetCore.Components
 
@@ -15,66 +14,194 @@
 @inject HttpClient Http
 @inject IKeyCodeService keyCodeService
 @inject AuthenticationStateProvider? AuthStateProvider
+@inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<PageTitle>あびや</PageTitle>
-<div class="page-column"><FluentStack Orientation="Microsoft.FluentUI.AspNetCore.Components.Orientation.Vertical" VerticalGap="20">
-    <FluentLabel Typo="Typography.PageTitle">あびやチャット</FluentLabel>
-    
-    <FluentCard Width="50%">
-        <FluentStack Orientation="Microsoft.FluentUI.AspNetCore.Components.Orientation.Horizontal" HorizontalGap="16" VerticalAlignment="VerticalAlignment.Center" Wrap="true">
-            <FluentBadge Content="@Kingaku.ToString()" Appearance="BadgeAppearance.Filled" Color="BadgeColor.Brand" />
-            <FluentButton Appearance="ButtonAppearance.Subtle" AriaLabel="ユーザー情報を表示">
-                <FluentIcon Value="@(new Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size24.PersonChat())" Color="@Color.Primary" />
-            </FluentButton>
-            <span>ログインユーザ： <b>@_username</b>さん</span>
-            <FluentBadge Appearance="BadgeAppearance.Filled">@(_isWasm ? "WASM 🌐" : "Server 🖥️")</FluentBadge>
-            <FluentButton Appearance="ButtonAppearance.Default" OnClick="DisconnectAsync" AriaLabel="チャットを退室する">退室</FluentButton>
-        </FluentStack><br />
-        <FluentLink Href="log" Appearance="LinkAppearance.Default" AriaLabel="これまでのお話しを表示">これまでのお話し</FluentLink><br />
-        <span>
-            たぶん　@roomStatus?.RoomCount 人在室中
-            @if (roomStatus?.RoomNames != null)
-            {
-                @foreach (var item in roomStatus.RoomNames)
+<div class="page-column chat-page">
+    <header class="chat-page-header">
+        <h1>あびやチャット</h1>
+        <FluentLink Href="log" Appearance="LinkAppearance.Default" AriaLabel="これまでのお話しを表示">
+            これまでのお話し
+        </FluentLink>
+    </header>
+
+    <FluentCard Class="chat-summary">
+        <div class="chat-account">
+            <strong><span class="chat-account-prefix">ログイン:</span> @_username さん</strong>
+        </div>
+
+        <div class="chat-summary-detail">
+            <div class="chat-balance" aria-label="@($"所持金 {Kingaku} 円")">
+                <span>所持金</span>
+                <strong>@Kingaku 円</strong>
+            </div>
+            <div class="chat-room">
+                <span class="chat-presence-dot" aria-hidden="true"></span>
+                <span>@(roomStatus?.RoomCount ?? 0) 人在室</span>
+                @if (roomStatus?.RoomNames is { Count: > 0 })
                 {
-                    <span>@item さん　</span>
+                    <span class="chat-room-names">· @string.Join("、", roomStatus.RoomNames)</span>
                 }
-            }
-        </span>
+            </div>
+        </div>
+
+        <div class="chat-summary-actions">
+            <FluentBadge Appearance="BadgeAppearance.Filled">@(_isWasm ? "WASM 🌐" : "Server 🖥️")</FluentBadge>
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="DisconnectAsync" AriaLabel="チャットを退室する">退室</FluentButton>
+        </div>
     </FluentCard>
 
-    <FluentStack Orientation="Microsoft.FluentUI.AspNetCore.Components.Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalAlignment="HorizontalAlignment.Left">
-        <FluentGrid Style="width:100%">
-            <FluentGridItem xs="8" Style="align-items:center;display:flex;">
-                <FluentTextInput @ref="fluentTextField"
-                                 AutoComplete="on"
-                                 Id="ChatComment"
-                                 Name="ChatComment"
-                                 TextInputType="TextInputType.Text"
-                                 style="width:80%;"
-                                 Placeholder="コメント入力欄"
-                                 Label="コメント入力"
-                                 AriaLabel="ここにチャットで発言するコメントを入力してください"
-                                 @bind-Value="_newMessage"
-                                 @onkeydown="HandleKeyDown">
-                </FluentTextInput>&nbsp;
-            </FluentGridItem>
-            <FluentGridItem xs="4">
-                <FluentStack Orientation="Microsoft.FluentUI.AspNetCore.Components.Orientation.Vertical" VerticalGap="5">
-                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(s => SendAsync(_newMessage))" AriaLabel="発言するときはこのボタンを押してください" Disabled="@(!_isChatting)">発言</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Default" OnClick="@(s => TalkHonoka(_newMessage))" Disabled="@(!_isChatting)" AriaLabel="ほのかさんに話しかける">ほのかさんに話しかける</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(s => TalkGroupChat(_newMessage))" Disabled="@(!_isChatting)" AriaLabel="ほのかさんとみずきさんに話しかける">ほのか＆みずきと話す</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Default" OnClick="NetaAsync" Disabled="@(!_isChatting)" AriaLabel="ネタをもらう">ネタをもらう</FluentButton>
-                </FluentStack>
-                @if (!_isChatting)
-                {
-                    <FluentBadge Appearance="BadgeAppearance.Filled" role="status" aria-live="polite">SignalR接続中...</FluentBadge>
-                }
-            </FluentGridItem>
-        </FluentGrid>
-    </FluentStack>
+    <section class="chat-composer" aria-labelledby="composer-heading">
+        <h2 id="composer-heading" class="visually-hidden">メッセージ</h2>
+        <div class="chat-composer-input">
+            <FluentTextInput @ref="fluentTextField"
+                             AutoComplete="on"
+                             Id="ChatComment"
+                             Name="ChatComment"
+                             TextInputType="TextInputType.Text"
+                             Placeholder="みんなに話しかける"
+                             Label="コメント"
+                             AriaLabel="ここにチャットで発言するコメントを入力してください"
+                             @bind-Value="_newMessage"
+                             @onkeydown="HandleKeyDown">
+            </FluentTextInput>
+            <FluentButton Class="chat-send-button"
+                          Appearance="ButtonAppearance.Primary"
+                          OnClick="@(s => SendAsync(_newMessage))"
+                          AriaLabel="発言するときはこのボタンを押してください"
+                          Disabled="@(!_isChatting)">
+                発言
+            </FluentButton>
+        </div>
 
+        <div class="chat-actions" aria-label="会話アクション">
+            <FluentButton Appearance="ButtonAppearance.Default" OnClick="@(s => TalkHonoka(_newMessage))" Disabled="@(!_isChatting)">ほのかさんに話しかける</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(s => TalkGroupChat(_newMessage))" Disabled="@(!_isChatting)">ほのか＆みずきと話す</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Default" OnClick="NetaAsync" Disabled="@(!_isChatting)">ネタをもらう</FluentButton>
+            <FluentButton Appearance="@(_izakayaOpen ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                          OnClick="ToggleIzakayaAsync">
+                @(_izakayaOpen ? "お品書きを閉じる" : "お品書き・注文")
+            </FluentButton>
+        </div>
+
+        @if (!_isChatting)
+        {
+            <div class="chat-connection-state" role="status" aria-live="polite">
+                <FluentSpinner Size="SpinnerSize.Tiny" />
+                接続中です。利用できるまで少し待ってください。
+            </div>
+        }
+    </section>
+
+    @if (_izakayaOpen)
+    {
+        <section class="izakaya-panel" aria-labelledby="izakaya-heading">
+            <div class="izakaya-panel-header">
+                <div>
+                    <span class="izakaya-kicker">ほのかのお店</span>
+                    <h2 id="izakaya-heading">注文できるもの</h2>
+                </div>
+                <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="ToggleIzakayaAsync" AriaLabel="お品書きを閉じる">閉じる</FluentButton>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_izakayaError))
+            {
+                <FluentMessageBar Title="注文エラー" Intent="MessageBarIntent.Error" role="alert">
+                    @_izakayaError
+                </FluentMessageBar>
+            }
+
+            <div class="intoxication-card" aria-live="polite">
+                <div>
+                    <strong>@(_intoxication?.Description ?? "しっかり会話できる")</strong>
+                    <span>仮想的なゲーム演出です。時間の経過で徐々に回復します。</span>
+                </div>
+                <progress max="100" value="@(_intoxication?.LevelPercent ?? 0)" aria-label="酩酊度"></progress>
+                <span class="intoxication-value">@(_intoxication?.LevelPercent ?? 0)%</span>
+            </div>
+
+            <label class="adult-confirmation">
+                <input type="checkbox" @bind="_alcoholConfirmed" />
+                アルコール注文の成人向け演出を理解した
+            </label>
+
+            @if (_izakayaMenu == null)
+            {
+                <FluentSpinner role="status" aria-label="メニューを読み込み中" />
+            }
+            else
+            {
+                <div class="menu-selector">
+                    <FluentSelect TOption="string"
+                                  TValue="string"
+                                  Label="カテゴリ"
+                                  Items="@MenuCategories"
+                                  Value="@_selectedCategory"
+                                  ValueChanged="OnCategoryChanged"
+                                  Placeholder="カテゴリを選択" />
+
+                    <FluentSelect TOption="IzakayaMenuDto"
+                                  TValue="int"
+                                  Label="注文するもの"
+                                  Items="@SelectableMenu"
+                                  Value="@_selectedMenuId"
+                                  ValueChanged="OnMenuChanged"
+                                  OptionText="@GetMenuOptionText"
+                                  OptionValue="@(item => item.MenuId)"
+                                  Placeholder="商品を選択" />
+                </div>
+
+                @if (SelectedMenu is { } selectedMenu)
+                {
+                    <article class="selected-menu-card">
+                        <div class="selected-menu-copy">
+                            <div class="menu-item-title">
+                                <strong>@selectedMenu.Name</strong>
+                                @if (selectedMenu.IsAlcohol)
+                                {
+                                    <span class="alcohol-badge">アルコール @selectedMenu.AlcoholPercent.ToString("0.#")%</span>
+                                }
+                            </div>
+                            <p>@selectedMenu.Description</p>
+                            <span class="menu-meta">提供まで約 @selectedMenu.WaitSeconds 秒 · @selectedMenu.Price 円</span>
+                            @if (selectedMenu.IsAlcohol && !_alcoholConfirmed)
+                            {
+                                <span class="alcohol-lock">上の確認にチェックを入れると注文できます。</span>
+                            }
+                        </div>
+                        <FluentButton Appearance="ButtonAppearance.Primary"
+                                      Disabled="@(_orderingMenuId == selectedMenu.MenuId || (selectedMenu.IsAlcohol && !_alcoholConfirmed))"
+                                      OnClick="@(() => PlaceOrderAsync(selectedMenu))">
+                            @(_orderingMenuId == selectedMenu.MenuId ? "注文中" : $"{selectedMenu.Price}円で注文")
+                        </FluentButton>
+                    </article>
+                }
+                else
+                {
+                    <p class="menu-empty">注文する商品を選んでください。</p>
+                }
+            }
+
+            @if (_orders.Count > 0)
+            {
+                <div class="order-list" aria-live="polite">
+                    <h3>注文状況</h3>
+                    @foreach (var order in _orders.Take(5))
+                    {
+                        <div class="@($"order-row {(order.Status == "Served" ? "served" : string.Empty)}")">
+                            <span>
+                                <strong>@order.MenuName</strong>
+                                <small>@(order.Status == "Served" ? "提供済み" : $"準備中・提供予定 {order.ReadyAt.ToLocalTime():HH:mm:ss}")</small>
+                            </span>
+                            <span>@order.Price 円</span>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+
+    <section class="chat-history" aria-label="チャット履歴">
     <div class="chat-list">
         @if (_isLoadingHistory)
         {
@@ -93,8 +220,8 @@
         }
         else
         {
-            @foreach (var item in _messages.OrderByDescending(x => x.PostTime))
-            {
+            <Virtualize Items="@OrderedMessages" Context="item" AnchorMode="VirtualizeAnchorMode.Start" OverscanCount="15">
+                <div class="chat-virtual-item">
                 @if (item.IsNotice)
                 {
                     <div class="chat-row notice">
@@ -112,9 +239,9 @@
                                 <FluentEmoji Value="@(new Microsoft.FluentUI.AspNetCore.Components.Emojis.Objects.Color.Default.BlackNib())" Width="36px" />
                             }
                         </div>
-                        <div class="chat-bubble" style="@($"{item.NoticeStyle}")">
-                            <div class="chat-body" style="@($"color:{item.NoticeTextColor};")">@((MarkupString)item.Body)</div>
-                            <div class="chat-meta" style="@($"color:{item.NoticeTextColor};")"><span>@item.PostTime.ToString()</span></div>
+                        <div class="@($"chat-bubble chat-bubble-agent {item.NoticeClass}")">
+                            <div class="chat-body">@((MarkupString)item.Body)</div>
+                            <div class="chat-meta"><span>@item.PostTime.ToString()</span></div>
                         </div>
                     </div>
                 }
@@ -148,10 +275,12 @@
                         </div>
                     </div>
                 }
-            }
+                </div>
+            </Virtualize>
         }
     </div>
-</FluentStack></div>
+    </section>
+</div>
 @code {
     // パラメータ（サーバー側から受け取る）🔐
     [Parameter] public string? InitialJwtToken { get; set; }
@@ -160,6 +289,12 @@
 
     private HubConnection? _hubConnection;
     private List<MessageDto> _messages = [];
+    /// <summary>
+    /// 投稿時刻の降順に並べた仮想化対象メッセージ
+    /// </summary>
+    private ICollection<MessageDto> OrderedMessages => _messages
+        .OrderByDescending(message => message.PostTime)
+        .ToArray();
     private string? _username;
     private string? _userId;
     private string _newMessage = string.Empty;
@@ -169,8 +304,40 @@
     private RoomStatusDto? roomStatus;
     private FluentTextInput? fluentTextField;
     private Dictionary<string, string> _userIconCache = [];
+    /// <summary>メニュー別に再送時へ再利用する注文キー</summary>
+    private readonly Dictionary<int, string> _izakayaRequestKeys = [];
     private bool _initialized = false;
-    private bool _isWasm = false;
+    private bool _isWasm => RendererInfo.Name == "WebAssembly";
+    /// <summary>注文パネルの表示状態</summary>
+    private bool _izakayaOpen;
+    /// <summary>居酒屋メニュー</summary>
+    private List<IzakayaMenuDto>? _izakayaMenu;
+    /// <summary>選択中のカテゴリ</summary>
+    private string? _selectedCategory;
+    /// <summary>選択中のメニューID</summary>
+    private int _selectedMenuId;
+    /// <summary>カテゴリ候補</summary>
+    private string[] MenuCategories => _izakayaMenu?
+        .Select(menu => menu.Category)
+        .Distinct()
+        .ToArray() ?? [];
+    /// <summary>選択カテゴリの商品</summary>
+    private IEnumerable<IzakayaMenuDto> SelectableMenu => _izakayaMenu?
+        .Where(menu => string.IsNullOrEmpty(_selectedCategory) || menu.Category == _selectedCategory)
+        .OrderBy(menu => menu.MenuId) ?? Enumerable.Empty<IzakayaMenuDto>();
+    /// <summary>現在選択中の商品</summary>
+    private IzakayaMenuDto? SelectedMenu => _izakayaMenu?
+        .FirstOrDefault(menu => menu.MenuId == _selectedMenuId);
+    /// <summary>現在の注文一覧</summary>
+    private List<IzakayaOrderDto> _orders = [];
+    /// <summary>現在の酩酊状態</summary>
+    private IntoxicationDto? _intoxication;
+    /// <summary>注文中のメニューID</summary>
+    private int? _orderingMenuId;
+    /// <summary>注文画面のエラー</summary>
+    private string? _izakayaError;
+    /// <summary>アルコール演出の確認状態</summary>
+    private bool _alcoholConfirmed;
     
     // JWT認証用 🔐
     private string? _jwtToken;
@@ -190,8 +357,6 @@
         if (firstRender && !_initialized)
         {
             _initialized = true;
-            _isWasm = RuntimeInformation.IsOSPlatform(OSPlatform.Create("BROWSER"));
-            
             Console.WriteLine($"IndexAutoClient: Starting on {(_isWasm ? "WASM 🌐" : "Server 🖥️")}");
             
             // パラメータからJWT情報を設定 🎫
@@ -343,20 +508,33 @@
     {
         if (chats != null && chats.Count > 0)
         {
-            var userIds = chats.Select(c => c.UserId).Distinct().ToList();
-            foreach (var userId in userIds)
+            var userIds = chats
+                .Select(c => c.UserId)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct()
+                .Where(id => !_userIconCache.ContainsKey(id))
+                .Take(200)
+                .ToArray();
+            if (userIds.Length > 0)
             {
-                if (!string.IsNullOrEmpty(userId) && !_userIconCache.ContainsKey(userId))
+                try
                 {
-                    try
+                    using var response = await Http.PostAsJsonAsync(
+                        ToApiPath("/api/usersettings/icons/users"),
+                        userIds);
+                    response.EnsureSuccessStatusCode();
+                    var icons = await response.Content.ReadFromJsonAsync<List<IconDto>>();
+                    foreach (var icon in icons ?? [])
                     {
-                        var icon = await Http.GetFromJsonAsync<IconDto>(ToApiPath($"/api/usersettings/icons/user/{userId}"));
-                        if (icon != null && !string.IsNullOrEmpty(icon.IconBase64))
+                        if (!string.IsNullOrEmpty(icon.UserId) && !string.IsNullOrEmpty(icon.IconBase64))
                         {
-                            _userIconCache[userId] = icon.IconBase64;
+                            _userIconCache[icon.UserId] = icon.IconBase64;
                         }
                     }
-                    catch { /* アイコン取得失敗は無視 */ }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error loading user icons: {ex.Message}");
                 }
             }
 
@@ -427,22 +605,46 @@
                 InvokeAsync(StateHasChanged);
             });
 
+            _hubConnection.On<RoomStatusDto>("RoomStatusChanged", status =>
+            {
+                roomStatus = status;
+                InvokeAsync(StateHasChanged);
+            });
+
+            _hubConnection.On<IzakayaOrderDto>("IzakayaOrderAccepted", order =>
+            {
+                UpsertOrder(order);
+                InvokeAsync(StateHasChanged);
+            });
+
+            _hubConnection.On<IzakayaOrderDto, IntoxicationDto>("IzakayaOrderServed", (order, intoxication) =>
+            {
+                UpsertOrder(order);
+                _intoxication = intoxication;
+                InvokeAsync(StateHasChanged);
+            });
+
             _hubConnection.Reconnecting += error =>
             {
                 Console.WriteLine($"SignalR再接続中: {error?.Message}");
                 return Task.CompletedTask;
             };
 
-            _hubConnection.Reconnected += connectionId =>
+            _hubConnection.Reconnected += async connectionId =>
             {
                 Console.WriteLine($"SignalR再接続完了: {connectionId}");
-                return Task.CompletedTask;
+                await RefreshRoomStatusAsync();
+                if (_izakayaOpen)
+                {
+                    await LoadIzakayaAsync();
+                }
             };
 
             await _hubConnection.StartAsync();
             _isChatting = true;
 
             await SendWelcomeMessage();
+            await RefreshRoomStatusAsync();
         }
         catch (Exception ex)
         {
@@ -471,6 +673,15 @@
         }
     }
 
+    /// <summary>
+    /// サーバーの最新の在室状況を再取得します。
+    /// </summary>
+    private async Task RefreshRoomStatusAsync()
+    {
+        roomStatus = await Http.GetFromJsonAsync<RoomStatusDto>(ToApiPath("/api/chat/room-status"));
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task SendAsync(string message, bool isSystem = false)
     {
         Console.WriteLine($"SendAsync called - _isChatting: {_isChatting}, message: '{message}'");
@@ -490,7 +701,7 @@
                 if (result?.Success == true && result.Chat != null && _hubConnection != null)
                 {
                     Kingaku = result.RemainingBalance;
-                    var msg = new MessageDto(_username ?? "", message, true, _userId ?? "")
+                    var msg = new MessageDto(_username ?? "", result.Chat.Message, true, _userId ?? "")
                     {
                         PostTime = result.Chat.Time
                     };
@@ -520,7 +731,7 @@
 
                 if (sendResult?.Chat != null && _hubConnection != null)
                 {
-                    var userMsg = new MessageDto(_username ?? "", message, true, _userId ?? "")
+                    var userMsg = new MessageDto(_username ?? "", sendResult.Chat.Message, true, _userId ?? "")
                     {
                         PostTime = sendResult.Chat.Time
                     };
@@ -566,7 +777,7 @@
 
                 if (sendResult?.Chat != null && _hubConnection != null)
                 {
-                    var userMsg = new MessageDto(_username ?? "", message, true, _userId ?? "")
+                    var userMsg = new MessageDto(_username ?? "", sendResult.Chat.Message, true, _userId ?? "")
                     {
                         PostTime = sendResult.Chat.Time
                     };
@@ -641,6 +852,194 @@
             await SendAsync(_newMessage);
         }
     }
+
+    /// <summary>
+    /// 居酒屋パネルを開閉し、初回表示時に状態を読み込みます。
+    /// </summary>
+    private async Task ToggleIzakayaAsync()
+    {
+        _izakayaOpen = !_izakayaOpen;
+        if (_izakayaOpen)
+        {
+            await LoadIzakayaAsync();
+        }
+    }
+
+    /// <summary>
+    /// メニュー、注文、酩酊状態を読み込みます。
+    /// </summary>
+    private async Task LoadIzakayaAsync()
+    {
+        _izakayaError = null;
+        try
+        {
+            _izakayaMenu = await GetWithJwtAsync<List<IzakayaMenuDto>>(ToApiPath("/api/izakaya/menu"));
+            _selectedCategory ??= MenuCategories.FirstOrDefault();
+            if (_selectedMenuId == 0 || SelectedMenu == null)
+            {
+                _selectedMenuId = SelectableMenu.FirstOrDefault()?.MenuId ?? 0;
+            }
+            _orders = await GetWithJwtAsync<List<IzakayaOrderDto>>(ToApiPath("/api/izakaya/orders")) ?? [];
+            _intoxication = await GetWithJwtAsync<IntoxicationDto>(ToApiPath("/api/izakaya/intoxication"));
+        }
+        catch (Exception ex)
+        {
+            _izakayaError = "メニューを読み込めませんでした。時間をおいて再試行してください。";
+            Console.WriteLine($"Izakaya load error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 飲食物を注文します。
+    /// </summary>
+    /// <param name="menu">注文メニュー</param>
+    private async Task PlaceOrderAsync(IzakayaMenuDto menu)
+    {
+        _orderingMenuId = menu.MenuId;
+        _izakayaError = null;
+        try
+        {
+            var result = await PostWithJwtAsync<CreateIzakayaOrderResponse>(
+                ToApiPath("/api/izakaya/orders"),
+                new CreateIzakayaOrderRequest
+                {
+                    MenuId = menu.MenuId,
+                    AlcoholConfirmed = _alcoholConfirmed,
+                    IdempotencyKey = await GetIzakayaRequestKeyAsync(menu.MenuId)
+                });
+            if (result?.Success == true && result.Order != null)
+            {
+                Kingaku = result.RemainingBalance;
+                UpsertOrder(result.Order);
+                await RemoveIzakayaRequestKeyAsync(menu.MenuId);
+            }
+            else
+            {
+                _izakayaError = result?.ErrorMessage ?? "注文できませんでした。";
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _izakayaError = ex.StatusCode == System.Net.HttpStatusCode.BadRequest
+                ? "残高または注文条件を確認してください。"
+                : "注文中に通信エラーが発生しました。";
+        }
+        finally
+        {
+            _orderingMenuId = null;
+        }
+    }
+
+    /// <summary>
+    /// カテゴリ変更時に最初の商品を選択します。
+    /// </summary>
+    /// <param name="category">カテゴリ名</param>
+    private Task OnCategoryChanged(string? category)
+    {
+        _selectedCategory = category;
+        _selectedMenuId = SelectableMenu.FirstOrDefault()?.MenuId ?? 0;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 選択中の商品IDを更新します。
+    /// </summary>
+    /// <param name="menuId">メニューID</param>
+    private Task OnMenuChanged(int menuId)
+    {
+        _selectedMenuId = menuId;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// セレクトボックスに表示する商品文言を生成します。
+    /// </summary>
+    /// <param name="menu">メニュー</param>
+    /// <returns>商品名と価格</returns>
+    private static string GetMenuOptionText(IzakayaMenuDto menu) => $"{menu.Name}・{menu.Price}円";
+
+    /// <summary>
+    /// 注文一覧へ注文状態を追加または更新します。
+    /// </summary>
+    /// <param name="order">注文</param>
+    private void UpsertOrder(IzakayaOrderDto order)
+    {
+        var existing = _orders.FindIndex(item => item.OrderId == order.OrderId);
+        if (existing >= 0)
+        {
+            _orders[existing] = order;
+        }
+        else
+        {
+            _orders.Insert(0, order);
+        }
+    }
+
+    /// <summary>
+    /// メニュー別の再送用注文キーを取得します。
+    /// </summary>
+    /// <param name="menuId">メニューID</param>
+    /// <returns>冪等キー</returns>
+    private async Task<string> GetIzakayaRequestKeyAsync(int menuId)
+    {
+        if (_izakayaRequestKeys.TryGetValue(menuId, out var key))
+        {
+            return key;
+        }
+
+        string? storedKey = null;
+        try
+        {
+            storedKey = await JS.InvokeAsync<string?>(
+                "sessionStorage.getItem",
+                GetIzakayaStorageKey(menuId));
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"Order key read failed: {ex.Message}");
+        }
+        if (!string.IsNullOrWhiteSpace(storedKey))
+        {
+            _izakayaRequestKeys[menuId] = storedKey;
+            return storedKey;
+        }
+
+        key = Guid.NewGuid().ToString("N");
+        _izakayaRequestKeys[menuId] = key;
+        try
+        {
+            await JS.InvokeVoidAsync("sessionStorage.setItem", GetIzakayaStorageKey(menuId), key);
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"Order key save failed: {ex.Message}");
+        }
+        return key;
+    }
+
+    /// <summary>
+    /// 注文完了後に再送用キーを破棄します。
+    /// </summary>
+    /// <param name="menuId">メニューID</param>
+    private async Task RemoveIzakayaRequestKeyAsync(int menuId)
+    {
+        _izakayaRequestKeys.Remove(menuId);
+        try
+        {
+            await JS.InvokeVoidAsync("sessionStorage.removeItem", GetIzakayaStorageKey(menuId));
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"Order key remove failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// セッションストレージ用の注文キー名を返します。
+    /// </summary>
+    /// <param name="menuId">メニューID</param>
+    /// <returns>ストレージキー</returns>
+    private static string GetIzakayaStorageKey(int menuId) => $"izakaya-order-key-{menuId}";
 
     private async Task DisconnectAsync()
     {
@@ -724,6 +1123,15 @@
                                 return "var(--colorNeutralForeground1)";
             }
         }
+
+        /// <summary>
+        /// AI発言の種別を表すCSSクラス
+        /// </summary>
+        public string NoticeClass =>
+            IsHonoka ? "chat-bubble-honoka"
+            : IsMizuki ? "chat-bubble-mizuki"
+            : IsSystem ? "chat-bubble-system"
+            : string.Empty;
 
         public string NoticeStyle => $"background-color:{NoticeBackgroundColor};color:{NoticeTextColor};padding:8px;";
         public string UserBackgroundColor => Mine ? "var(--colorNeutralBackground4)" : "var(--colorNeutralBackground2)";

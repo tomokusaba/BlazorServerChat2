@@ -1,26 +1,27 @@
 @inherits LayoutComponentBase
 
 <PageTitle>あびや</PageTitle>
+<a class="skip-link" href="#main-content">本文へスキップ</a>
 
 <HeadContent>
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]" />
 </HeadContent>
 
 <FluentLayout>
-    <FluentLayoutItem Area="LayoutArea.Header" Style="background-color: #185ABD; color: #ffffff;" role="banner">
+    <FluentLayoutItem Area="LayoutArea.Header" Class="app-header" role="banner">
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Left">
-            <FluentLabel Typo="Typography.H4" Style="color: #ffffff; font-weight: bold;">あびや</FluentLabel>
+            <FluentLabel Typo="Typography.H4" Style="color: inherit; font-weight: bold;">あびや</FluentLabel>
         </FluentStack>
 
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Right" VerticalAlignment="VerticalAlignment.Center">
             <LoginDisplay />
-            <ThemeSwitch />
+            <ThemeSwitch @rendermode="InteractiveAuto" />
         </FluentStack>
     </FluentLayoutItem>
     <FluentLayoutItem Area="LayoutArea.Navigation">
         <NavMenu />
     </FluentLayoutItem>
-    <FluentLayoutItem Area="LayoutArea.Content" role="main">
+    <FluentLayoutItem Area="LayoutArea.Content" role="main" Id="main-content" tabindex="-1">
         @Body
     </FluentLayoutItem>
     <FluentToastProvider />

@@ -1,6 +1,8 @@
 ﻿@attribute [Authorize]
 @page "/upload"
 @inject ApplicationDbContext DbContext
+@inject IOutputCacheStore OutputCacheStore
+@using Microsoft.AspNetCore.OutputCaching
 
 <PageTitle>アイコンアップロード</PageTitle>
 
@@ -15,21 +17,27 @@
     private async Task LoadFile(InputFileChangeEventArgs e)
     {
         IconMaster icon = new IconMaster();
-        byte[] BIcon;
-        if (!e.File.Name.Contains(".png"))
+        if (!Path.GetExtension(e.File.Name).Equals(".png", StringComparison.OrdinalIgnoreCase))
         {
             result = "アップロードファイルはPNGファイルのみです";
             return;
         }
-        using (Stream stream = e.File.OpenReadStream(2*1024*1024))
+        const int maxFileSize = 2 * 1024 * 1024;
+        await using var stream = e.File.OpenReadStream(maxFileSize);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        var imageBytes = buffer.ToArray();
+        ReadOnlySpan<byte> pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        if (imageBytes.Length < pngSignature.Length || !imageBytes.AsSpan().StartsWith(pngSignature))
         {
-            BIcon = new Byte[stream.Length];
-            await stream.ReadAsync(BIcon, 0, (int)stream.Length);
+            result = "ファイル内容がPNG形式ではありません";
+            return;
         }
-        icon.Icon = BIcon;
+        icon.Icon = imageBytes;
         icon.IconName = e.File.Name;
         DbContext.Add(icon);
         await DbContext.SaveChangesAsync();
+        await OutputCacheStore.EvictByTagAsync("icons", CancellationToken.None);
         result = "アップロードに成功しました";
     }
 }

@@ -1,6 +1,4 @@
 ﻿@attribute [Authorize]
-@page "/chat-server"
-@rendermode InteractiveServer
 @using BlazorApp31.Plugin
 @using BlazorServerChat2.Hubs
 @using Markdig;
@@ -29,7 +27,7 @@
 
 <PageTitle>あびや</PageTitle>
 <div class="page-column"><FluentStack Orientation="Microsoft.FluentUI.AspNetCore.Components.Orientation.Vertical" VerticalGap="20">
-    <FluentLabel Typo="Typography.PageTitle">あびやチャット</FluentLabel>
+    <h1>あびやチャット</h1>
     @*
     @if (!_isChatting)
     {
@@ -182,7 +180,7 @@
         <div class="row">
         @if (@DbContext.UserChatSetting.Where(x => x.Id == @item.UserId)?.Select(x => x.IconNumber).FirstOrDefault() != 0)
         {
-        <div class="col-1"><img src="data:image/png;base64,@Convert.ToBase64String(@DbContext.IconMaster.Where(x => x.IconNumber == @DbContext.UserChatSetting.Where(x => x.Id == @item.UserId).Select(x => x.IconNumber).FirstOrDefault()).Select(x => x.Icon).FirstOrDefault()!)" /></div>
+        <div class="col-1"><img src="data:image/png;base64,@Convert.ToBase64String(@DbContext.IconMaster.Where(x => x.IconNumber == @DbContext.UserChatSetting.Where(x => x.Id == @item.UserId).Select(x => x.IconNumber).FirstOrDefault()).Select(x => x.Icon).FirstOrDefault()!)" alt="@($"{item.Username} のアイコン")" /></div>
         }
         else
         {
@@ -230,7 +228,7 @@
         <div class="row">
         @if (@DbContext.UserChatSetting.Where(x => x.Id == @item.UserId).Select(x => x.IconNumber).FirstOrDefault() != 0)
         {
-        <div class="col-1"><img src="data:image/png;base64,@Convert.ToBase64String(@DbContext.IconMaster.Where(x => x.IconNumber == @DbContext.UserChatSetting.Where(x => x.Id == @item.UserId).Select(x => x.IconNumber).FirstOrDefault()).Select(x => x.Icon).FirstOrDefault()!)" /></div>
+        <div class="col-1"><img src="data:image/png;base64,@Convert.ToBase64String(@DbContext.IconMaster.Where(x => x.IconNumber == @DbContext.UserChatSetting.Where(x => x.Id == @item.UserId).Select(x => x.IconNumber).FirstOrDefault()).Select(x => x.Icon).FirstOrDefault()!)" alt="@($"{item.Username} のアイコン")" /></div>
         }
         else
         {

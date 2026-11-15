@@ -18,12 +18,17 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.AspNetCore;
 using OpenTelemetry.Metrics;
+using System.Threading.RateLimiting;
 //using StackExchange.Redis;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+});
 
 // Add services to the container.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -152,13 +157,15 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService(openTelemetrySourceName))
     .WithTracing(tracing => tracing
         .AddSource(openTelemetrySourceName)
+        .AddSource("Microsoft.AspNetCore")
         .AddSource("*Microsoft.Extensions.AI")
         .AddSource("*Microsoft.Extensions.Agents*")
-        .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation())
     .WithMetrics(metrics => metrics
         .AddMeter("*Microsoft.Agents.AI")
-        .AddAspNetCoreInstrumentation()
+        .AddMeter("Microsoft.AspNetCore.Hosting")
+        .AddMeter("Microsoft.AspNetCore.Server.Kestrel")
+        .AddMeter("Microsoft.Extensions.Caching.Memory")
         .AddHttpClientInstrumentation());
 
 builder.Services.AddApplicationInsightsTelemetry();
@@ -171,8 +178,69 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 
 // Web API コントローラーのサポート
 builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+builder.Services.AddScoped(_ => new Ganss.Xss.HtmlSanitizer());
+builder.Services.AddOutputCache(options =>
+{
+    options.AddPolicy("public-chat", policy => policy
+        .Expire(TimeSpan.FromSeconds(2))
+        .SetVaryByQuery(["page", "pageSize"])
+        .Tag("chats"));
+    options.AddPolicy("icons", policy => policy
+        .Expire(TimeSpan.FromMinutes(5))
+        .Tag("icons"));
+});
+
+builder.Services.AddRequestDecompression();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter =
+                Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { ErrorMessage = "リクエスト数の上限に達しました。時間をおいて再試行してください。" },
+            cancellationToken);
+    };
+    options.AddPolicy("api", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.Identity?.Name
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("ai", httpContext =>
+        RateLimitPartition.GetTokenBucketLimiter(
+            httpContext.User.Identity?.Name
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous",
+            _ => new TokenBucketRateLimiterOptions
+            {
+                TokenLimit = 10,
+                ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                TokensPerPeriod = 2,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 builder.Services.AddRazorPages();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents();  // Interactive Auto サポート
@@ -223,6 +291,8 @@ var client = new AzureOpenAIClient(
     .Build();
 builder.Services.AddSingleton<IChatClient>(client);
 builder.Services.AddScoped<AgentFrameworkLogic>();
+builder.Services.AddScoped<IzakayaStateService>();
+builder.Services.AddHostedService<IzakayaOrderWorker>();
 builder.Services.AddScoped<ScreenModePlugin>();
 builder.Services.AddScoped<WeatherPlugin>();
 
@@ -298,6 +368,8 @@ if (!string.IsNullOrEmpty(appBasePath))
 }
 
 app.UseHttpLogging();
+app.UseResponseCompression();
+app.UseRequestDecompression();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -327,12 +399,18 @@ app.UseCors();
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
+app.UseOutputCache();
 app.UseAntiforgery();
 
 // SignalRハブはUseAuthentication/UseAuthorizationの後にマップ
 app.MapHub<BlazorChatHub>(BlazorChatHub.HubUrl);
 
 app.MapControllers();
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
 app.MapRazorPages();
 
 // パスキーエンドポイントをマップ
@@ -343,9 +421,26 @@ app.MapAdditionalIdentityEndpoints();
 app.MapMcp("/mcp");
 
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode()
+    .AddInteractiveServerRenderMode(options =>
+    {
+        options.ConfigureConnection = connection =>
+        {
+            connection.CloseOnAuthenticationExpiration = true;
+            connection.AllowStatefulReconnects = true;
+            connection.ApplicationMaxBufferSize = 1024 * 1024;
+        };
+    })
     .AddInteractiveWebAssemblyRenderMode()  // Interactive Auto サポート
-    .AddAdditionalAssemblies(typeof(BlazorServerChat2.Client._Imports).Assembly);  // Client アセンブリを追加
+    .AddAdditionalAssemblies(typeof(BlazorServerChat2.Client._Imports).Assembly)
+    .WithBrowserOptions(options =>
+    {
+        options.InteractiveServer.ReconnectionMaxRetries = 3000;
+        options.InteractiveServer.ReconnectionRetryInterval = TimeSpan.FromSeconds(2);
+        options.StaticServer.PreserveDom = true;
+        options.LogLevel = app.Environment.IsDevelopment()
+            ? LogLevel.Debug
+            : LogLevel.Warning;
+    });  // Client アセンブリを追加
 
 app.Run();
 

@@ -15,7 +15,7 @@
                 <div asp-validation-summary="ModelOnly" class="text-danger"></div>
                 <div class="form-floating">
                     <input asp-for="Input.Email" class="form-control" autocomplete="username webauthn" aria-required="true" />
-                    <label asp-for="Input.Email" class="form-label">名前</label>
+                    <label asp-for="Input.Email" class="form-label">メールアドレス</label>
                     <span asp-validation-for="Input.Email" class="text-danger"></span>
                 </div>
                 <div class="form-floating">
@@ -39,6 +39,7 @@
                         🔐 パスキーでログイン
                     </button>
                 </div>
+                <div id="passkey-status" class="validation-message mt-2" role="alert" tabindex="-1" hidden></div>
                 <div>
                     <p>
                         <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">あびや登録</a>
@@ -82,7 +83,7 @@
 
                 if (!optionsResponse.ok) {
                     const error = await optionsResponse.json();
-                    alert('パスキーオプションの取得に失敗しました: ' + (error.error || 'Unknown error'));
+                    showPasskeyError('パスキーオプションの取得に失敗しました: ' + (error.error || '不明なエラー'));
                     return;
                 }
 
@@ -106,7 +107,7 @@
                 const credential = await navigator.credentials.get(getOptions);
                 
                 if (!credential) {
-                    alert('パスキー認証がキャンセルされました');
+                    showPasskeyError('パスキー認証がキャンセルされました。もう一度お試しください。');
                     return;
                 }
 
@@ -128,14 +129,21 @@
                     window.location.href = result.returnUrl || '/';
                 } else {
                     const error = await signInResponse.json();
-                    alert('パスキーサインインに失敗しました: ' + (error.error || 'Unknown error'));
+                    showPasskeyError('パスキーサインインに失敗しました: ' + (error.error || '不明なエラー'));
                 }
 
             } catch (error) {
                 console.error('パスキーログインエラー:', error);
-                alert('パスキーログインに失敗しました: ' + error.message);
+                showPasskeyError('パスキーログインに失敗しました: ' + error.message);
             }
         });
+
+        function showPasskeyError(message) {
+            const status = document.getElementById('passkey-status');
+            status.textContent = message;
+            status.hidden = false;
+            status.focus();
+        }
 
         function base64UrlToArrayBuffer(base64Url) {
             const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');

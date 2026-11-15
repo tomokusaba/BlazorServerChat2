@@ -139,7 +139,7 @@ public class UserChatSettingCache : IDisposable
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         
         var user = await dbContext.Users.FindAsync(userId);
-        var userName = user?.ToString();
+        var userName = user?.UserName;
         
         _userNameCache[userId] = userName;
         return userName;
@@ -184,7 +184,7 @@ public class UserChatSettingCache : IDisposable
 
         foreach (var user in users)
         {
-            _userNameCache[user.Id] = user.ToString();
+            _userNameCache[user.Id] = user.UserName;
         }
 
         // 見つからなかったIDはnullをキャッシュ

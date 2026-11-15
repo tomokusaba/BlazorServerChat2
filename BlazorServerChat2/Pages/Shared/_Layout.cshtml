@@ -4,35 +4,28 @@
 @inject ICompositeViewEngine Engine
 @inject IConfiguration Configuration
 <!DOCTYPE html>
-<html>
+<html lang="ja">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="あびやのアカウント登録、ログイン、設定を行うページです。" />
     <base href="@(Configuration["BasePath"] ?? "/")" />
     <title>@ViewData["Title"] - BlazorServerChat2</title>
 
-    <environment include="Development">
-        <link rel="stylesheet" href="~/Identity/lib/bootstrap/dist/css/bootstrap.css" />
-        <link rel="stylesheet" href="~/Identity/css/site.css" />
-    </environment>
-    <environment exclude="Development">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.0/dist/css/bootstrap.min.css"
-              integrity="sha384-KyZXEAg3QhqLMpG8r+8fhAXLRk2vvoC2f3B09zVXn8CA5QIVfZOJ3BCsw2P0p/We" crossorigin="anonymous"
-              asp-fallback-href="~/Identity/lib/bootstrap/dist/css/bootstrap.min.css"
-              asp-fallback-test-class="sr-only" asp-fallback-test-property="position" asp-fallback-test-value="absolute" />
-        <link rel="stylesheet" href="~/Identity/css/site.css" asp-append-version="true" />
-    </environment>
+    <link rel="stylesheet" href="~/css/bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body>
+<body class="identity-layout">
+    <a class="skip-link" href="#main-content">本文へスキップ</a>
     <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3" aria-label="アカウントメニュー">
             <div class="container">
                 <a class="navbar-brand" href="~/">あびや</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#account-navigation" aria-controls="account-navigation"
+                        aria-expanded="false" aria-label="アカウントメニューを開閉">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex flex-sm-row-reverse">
+                <div id="account-navigation" class="navbar-collapse collapse d-sm-inline-flex flex-sm-row-reverse">
                     @{
                         var result = Engine.FindView(ViewContext, "_LoginPartial", isMainPage: false);
                     }
@@ -53,7 +46,7 @@
 
     <div class="container">
         <partial name="_CookieConsentPartial" optional />
-        <main role="main" class="pb-1">
+        <main id="main-content" role="main" class="pb-1" tabindex="-1">
             @RenderBody()
         </main>
     </div>
@@ -70,26 +63,34 @@
         </div>
     </footer>
 
-    <environment include="Development">
-        <script src="~/Identity/lib/jquery/dist/jquery.js"></script>
-        <script src="~/Identity/lib/bootstrap/dist/js/bootstrap.bundle.js"></script>
-        <script src="~/Identity/js/site.js" asp-append-version="true"></script>
-    </environment>
-    <environment exclude="Development">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.5.1/jquery.min.js"
-                asp-fallback-src="~/Identity/lib/jquery/dist/jquery.min.js"
-                asp-fallback-test="window.jQuery"
-                crossorigin="anonymous"
-                integrity="sha384-ZvpUoO/+PpLXR1lu4jmpXWu80pZlYUAfxl5NsBMWOEPSjUn/6Z/hRTt8+pR6L4N2">
-        </script>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.0/dist/js/bootstrap.bundle.min.js"
-                asp-fallback-src="~/Identity/lib/bootstrap/dist/js/bootstrap.bundle.min.js"
-                asp-fallback-test="window.jQuery && window.jQuery.fn && window.jQuery.fn.modal"
-                crossorigin="anonymous"
-                integrity="sha384-U1DAWAznBHeqEIlVSCgzq+c9gqGAJn5c/t99JyeKa9xxaYpSvHU5awsuZVVFIhvj">
-        </script>
-        <script src="~/Identity/js/site.js" asp-append-version="true"></script>
-    </environment>
+    <script src="~/Identity/lib/jquery/dist/jquery.js"></script>
+    <script src="~/Identity/lib/bootstrap/dist/js/bootstrap.bundle.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            function updateValidationAccessibility() {
+                document.querySelectorAll("[data-valmsg-for]").forEach(function (message) {
+                    var name = message.getAttribute("data-valmsg-for");
+                    var field = name ? document.querySelector("[name=\"" + CSS.escape(name) + "\"]") : null;
+                    if (!field) return;
+                    if (!message.id) {
+                        message.id = "validation-" + name.replace(/[^a-zA-Z0-9_-]/g, "-");
+                    }
+                    var describedBy = (field.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+                    if (!describedBy.includes(message.id)) describedBy.push(message.id);
+                    field.setAttribute("aria-describedby", describedBy.join(" "));
+                    var invalid = message.classList.contains("field-validation-error") && message.textContent.trim().length > 0;
+                    field.setAttribute("aria-invalid", invalid ? "true" : "false");
+                });
+                document.querySelectorAll("[data-valmsg-summary=true]").forEach(function (summary) {
+                    summary.setAttribute("role", "alert");
+                    summary.setAttribute("aria-live", "assertive");
+                });
+            }
+            updateValidationAccessibility();
+            var observer = new MutationObserver(updateValidationAccessibility);
+            observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+        });
+    </script>
 
     @await RenderSectionAsync("Scripts", required: false)
 </body>

@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Text.Json;
 using Microsoft.AspNetCore.Components.WebAssembly.Http;
 
 namespace BlazorServerChat2.Client;
@@ -12,44 +11,66 @@ public static class HttpClientExtensions
     /// <summary>
     /// 認証Cookie付きでGETリクエストを送信
     /// </summary>
-    public static async Task<T?> GetWithCredentialsAsync<T>(this HttpClient client, string requestUri)
+    /// <param name="client">HTTPクライアント</param>
+    /// <param name="requestUri">リクエストURI</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    public static async Task<T?> GetWithCredentialsAsync<T>(
+        this HttpClient client,
+        string requestUri,
+        CancellationToken cancellationToken = default)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+        using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
         
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         
-        return await response.Content.ReadFromJsonAsync<T>();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
     }
 
     /// <summary>
     /// 認証Cookie付きでPOSTリクエストを送信し、レスポンスをデシリアライズして返す
     /// </summary>
-    public static async Task<TResponse?> PostWithCredentialsAsync<TResponse>(this HttpClient client, string requestUri, object content)
+    /// <param name="client">HTTPクライアント</param>
+    /// <param name="requestUri">リクエストURI</param>
+    /// <param name="content">リクエスト内容</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    public static async Task<TResponse?> PostWithCredentialsAsync<TResponse>(
+        this HttpClient client,
+        string requestUri,
+        object content,
+        CancellationToken cancellationToken = default)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
+        using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
         request.Content = JsonContent.Create(content);
         
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         
-        return await response.Content.ReadFromJsonAsync<TResponse>();
+        return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken);
     }
 
     /// <summary>
     /// 認証Cookie付きでPUTリクエストを送信し、レスポンスをデシリアライズして返す
     /// </summary>
-    public static async Task<TResponse?> PutWithCredentialsAsync<TResponse>(this HttpClient client, string requestUri, object content)
+    /// <param name="client">HTTPクライアント</param>
+    /// <param name="requestUri">リクエストURI</param>
+    /// <param name="content">リクエスト内容</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    public static async Task<TResponse?> PutWithCredentialsAsync<TResponse>(
+        this HttpClient client,
+        string requestUri,
+        object content,
+        CancellationToken cancellationToken = default)
     {
-        var request = new HttpRequestMessage(HttpMethod.Put, requestUri);
+        using var request = new HttpRequestMessage(HttpMethod.Put, requestUri);
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
         request.Content = JsonContent.Create(content);
         
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         
-        return await response.Content.ReadFromJsonAsync<TResponse>();
+        return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken);
     }
 }
