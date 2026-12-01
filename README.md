@@ -36,3 +36,7 @@ dotnet run --project BlazorServerChat2/BlazorServerChat2/BlazorServerChat2.cspro
 ```
 
 既定では `/` にサインイン画面が表示され、認証後にチャット画面に入室できます。SignalR ハブは `/chat` にマップされています。
+
+## アクセシビリティ
+
+WCAG 2.1 AA を目標とする実装方針と検証手順は [accessibility.md](accessibility.md) を参照してください。
